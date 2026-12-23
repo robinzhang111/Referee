@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs><linearGradient id="floor" x2="0" y2="1"><stop stop-color="#174151"/><stop offset="1" stop-color="#0e283b"/></linearGradient><pattern id="wood" width="60" height="40" patternUnits="userSpaceOnUse"><path d="M0 0H60M0 40V0M30 20H60" fill="none" stroke="#ffffff" stroke-opacity=".025"/></pattern></defs>
+  <path fill="#0a1829" d="M0 0h960v540H0z"/><rect x="50" y="65" width="860" height="410" rx="2" fill="url(#floor)"/><rect x="50" y="65" width="860" height="410" fill="url(#wood)"/>
+  <g stroke="#68a9b5" stroke-width="2" fill="none" opacity=".65"><path d="M85 95H875V445H85zM480 95V445"/><circle cx="480" cy="270" r="60"/><path d="M85 190H210V350H85M875 190H750V350H875"/><circle cx="210" cy="270" r="46"/><circle cx="750" cy="270" r="46"/><path d="M85 125C350 125 350 415 85 415M875 125C610 125 610 415 875 415"/></g>
+  <g fill="#59abb9" opacity=".2"><circle cx="339" cy="214" r="12"/><circle cx="525" cy="333" r="12"/><circle cx="570" cy="209" r="12"/><circle cx="389" cy="356" r="12"/></g>
+  <circle cx="480" cy="270" r="10" fill="#e1b06a"/><text x="42" y="36" font-family="sans-serif" font-size="14" fill="#7fb8c4" letter-spacing="3">REFEREE REVIEW / SYNTHETIC DEMO</text><text x="480" y="515" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#65899e" letter-spacing="4">MOCK TRAINING COURT</text>
+</svg>

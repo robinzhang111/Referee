@@ -1,0 +1,22 @@
+{
+  "model_name": "onnx_frame_mn10",
+  "input_kind": "waveform",
+  "input_layout": "B1FT",
+  "output_activation": "sigmoid",
+  "sample_rate": 16000,
+  "n_fft": 512,
+  "hop_length": 160,
+  "fmin": 0.0,
+  "mel_scale": "htk",
+  "target_class_indices": [
+    0
+  ],
+  "input_name": "waveform",
+  "output_name": "logits",
+  "output_layout": "BTC",
+  "win_length": 400,
+  "n_mels": 128,
+  "fmax": 7000.0,
+  "frame_step_sec": 0.04,
+  "sha256": "84aa81cdb08f5cade5c0399c35ffdbc88abd9c5598685b9badc1bb48b2fce076"
+}

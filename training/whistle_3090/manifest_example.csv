@@ -1,0 +1,4 @@
+match_id,audio_path,gt_whistles_path,hard_negatives_path
+match_001,media/match_001_camera.mp4,labels/match_001_camera.csv,labels/match_001_noise.json
+match_001,media/match_001_recorder.wav,labels/match_001_recorder.csv,
+match_002,media/match_002_camera.mp4,labels/match_002_camera.json,

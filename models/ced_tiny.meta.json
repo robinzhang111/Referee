@@ -1,0 +1,22 @@
+{
+  "model_name": "onnx_ced_tiny",
+  "input_kind": "waveform",
+  "input_layout": "B1FT",
+  "output_activation": "sigmoid",
+  "sample_rate": 16000,
+  "n_fft": 512,
+  "hop_length": 160,
+  "fmin": 0.0,
+  "mel_scale": "htk",
+  "target_class_indices": [
+    396
+  ],
+  "input_name": "waveform",
+  "output_name": "logits",
+  "output_layout": "BC",
+  "win_length": 512,
+  "n_mels": 64,
+  "fmax": 8000.0,
+  "frame_step_sec": null,
+  "sha256": "98dab748b0f764413bbd89c7241d295c2f9041172b09e64288ef1d5368a12f1a"
+}
