@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   Activity, Archive, ChartNoAxesColumn, Clapperboard, DatabaseBackup,
-  LibraryBig, Moon, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sun, Users,
+  LibraryBig, Moon, PanelLeftClose, PanelLeftOpen, Radio, Settings, ShieldCheck, Sun, Users,
 } from 'lucide-react'
 import { api, useMockMode } from '../api'
 import { Alert, Modal, useAction, useResource } from './ui'
@@ -21,6 +21,7 @@ function readInitialCollapsed(): boolean {
 const WORKSPACE_LINKS = [
   ['/matches', '比赛档案', Archive],
   ['/workbench', '截片工作台', Clapperboard],
+  ['/irs', '实时 IRS', Radio],
   ['/reviews', '跨场复盘库', LibraryBig],
 ] as const
 

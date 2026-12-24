@@ -45,7 +45,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         migrate_database(settings, engine)
                         with app.state.session_factory.begin() as db:
                             seed_builtin_tags(db)
-                        yield
+                        from app.live.service import LiveIrsService
+
+                        app.state.live_service = LiveIrsService(settings, app.state.session_factory)
+                        try:
+                            yield
+                        finally:
+                            app.state.live_service.shutdown()
                     finally:
                         app.state.task_runner.shutdown()
                 finally:

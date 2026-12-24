@@ -170,3 +170,79 @@ export interface WhistleDatasetPreview {
   skipped_missing_media_count: number; items: WhistleDatasetItem[]
 }
 export const sourceLabels: Record<StartSource, string> = { ai_possession: 'AI 起点', fallback: '兜底窗口', manual: '人工调整' }
+
+export type CaptureSourceMode = 'synthetic' | 'dshow' | 'v4l2' | 'rtsp' | 'file'
+export type VideoEncoderKind = 'auto' | 'libx264' | 'h264_rkmpp'
+export type LiveSessionState = 'idle' | 'starting' | 'running' | 'stopping' | 'error'
+
+export interface LiveDevice {
+  id: string
+  label: string
+  backend: string
+}
+
+export interface LiveDevicesOut {
+  video_devices: LiveDevice[]
+  audio_devices: LiveDevice[]
+  supports_rkmpp: boolean
+}
+
+export interface LiveStartInput {
+  match_id?: string | null
+  source_mode?: CaptureSourceMode
+  video_device?: string
+  audio_device?: string
+  encoder?: VideoEncoderKind
+  record_full_match?: boolean
+  pre_roll_sec?: number
+  post_roll_sec?: number
+  sensitivity?: WhistleSensitivity
+  cooldown_sec?: number
+}
+
+export interface LiveTriggerInput {
+  title?: string
+  pre_roll_sec?: number | null
+  post_roll_sec?: number | null
+}
+
+export interface LiveStatusOut {
+  state: LiveSessionState
+  session_id: string | null
+  match_id: string | null
+  media_id: string | null
+  source_mode: CaptureSourceMode | null
+  encoder: VideoEncoderKind | null
+  record_full_match: boolean
+  buffered_sec: number
+  uptime_sec: number
+  clips_count: number
+  last_whistle_at: string | null
+  error_message: string | null
+}
+
+export interface LiveClipOut extends ClipWithReviewOut {
+  whistle_time_sec: number | null
+  confidence: number | null
+  is_manual_trigger: boolean
+}
+
+export interface LiveClipList {
+  match_id: string | null
+  items: LiveClipOut[]
+}
+
+export interface LiveDismissOut {
+  clip_id: string
+  whistle_event_id: string | null
+  hard_negative_saved: boolean
+  hard_negative_path: string | null
+}
+
+export interface LiveWhistleDetectedEvent {
+  session_id: string
+  event_id: string
+  whistle_time_sec: number
+  confidence: number | null
+  scheduled_cut_at: string
+}

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Referee IRS Kiosk
+Exec=/bin/bash "__REPO_DIR__/scripts/rk3588/kiosk_launch.sh" __PORT__
+Terminal=false

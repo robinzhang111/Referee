@@ -1,0 +1,19 @@
+[Unit]
+Description=Referee Review live IRS
+After=network.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__REPO_DIR__/backend
+Environment=REVIEW_PORT=__PORT__
+Environment=LC_ALL=C.UTF-8
+ExecStart=":__EXEC_REPO_DIR__/backend/.venv/bin/uvicorn" app.main:app --host 0.0.0.0 --port __PORT__
+Restart=on-failure
+RestartSec=3
+# Let Uvicorn's lifespan stop FFmpeg and finalize the recording.
+KillMode=mixed
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
