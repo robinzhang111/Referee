@@ -1,44 +1,79 @@
-name: Edge quality gate
+name: Full-stack quality gate
+
 "on":
   push:
-    branches: [main, feat/edge-cpp-engine]
+    branches: [main, feat/edge-cpp-engine, feat/hardcore-grounding, feat/agent-eval-harness]
   pull_request:
-    branches: [main, feat/edge-cpp-engine]
 
 permissions:
   contents: read
 
 jobs:
-  python-eval-tests:
+  backend-pytest:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - name: Prepare evaluation dependencies and soak test CLI
+          python-version: '3.12'
+      - name: Install backend and media dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg libgtest-dev
-          python -m pip install numpy pytest onnx onnxruntime pyyaml
-          cmake -S edge/cpp -B /tmp/host -DBUILD_TARGET=HOST -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build /tmp/host --target edge_multimodal_cli --parallel 2
-      - name: Run evaluation and script tests
-        env:
-          EDGE_MULTIMODAL_CLI: /tmp/host/edge_multimodal_cli
-        run: python -B -m pytest -q edge/python_eval/tests edge/scripts/tests
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python -m pip install -e "backend[dev]" onnxruntime numpy
+          python -m pip check
+      - name: Run repository and backend tests
+        working-directory: backend
+        run: PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 pytest -q -p no:cacheprovider ../tests tests
 
-  cpp-host-build-and-gtest:
+  frontend-build-and-test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-      - name: Build HOST with CMake and generate Golden fixtures
-        run: docker build -f edge/Dockerfile -t edge-gate .
-      - name: Run GoogleTest
-        run: docker run --rm edge-gate ctest --test-dir /tmp/host --output-on-failure
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run test
+      - run: npm run build
+
+  edge-cpp-and-eval:
+    runs-on: ubuntu-latest
+    env:
+      EDGE_GOLDEN_DIR: /tmp/artifacts/golden
+      EDGE_MULTIMODAL_CLI: /tmp/host/edge_multimodal_cli
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install HOST and evaluation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates cmake build-essential ffmpeg libgtest-dev
+          test -f /usr/src/googletest/CMakeLists.txt
+          python -m pip install numpy pytest onnx onnxruntime pyyaml
+      - name: Export Mel backbone and Golden fixtures
+        run: |
+          python -B -m edge.python_eval.export_mel_backbone --output-dir /tmp/artifacts
+          python -B -m edge.python_eval.generate_golden --mel-model /tmp/artifacts/frame_mn10_mel.onnx --output-dir "$EDGE_GOLDEN_DIR"
+      - name: Build and test HOST
+        run: |
+          cmake -S edge/cpp -B /tmp/host -DBUILD_TARGET=HOST -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
+            -DEDGE_GTEST_DIR=/usr/src/googletest -DCMAKE_DISABLE_FIND_PACKAGE_GTest=ON
+          cmake --build /tmp/host --parallel 2
+          ctest --test-dir /tmp/host --output-on-failure
+      - name: Run evaluation and script tests
+        run: python -B -m pytest -q edge/python_eval/tests edge/scripts/tests
 
   quality-gate:
-    needs: [python-eval-tests, cpp-host-build-and-gtest]
+    needs: [backend-pytest, frontend-build-and-test, edge-cpp-and-eval]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

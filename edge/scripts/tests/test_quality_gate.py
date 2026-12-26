@@ -102,17 +102,19 @@ def test_synthetic(tmp_path):
 
 def test_workflow():
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci-quality-gate.yml").read_text("utf8"))
-    for event in ("push", "pull_request"):
-        assert set(workflow["on"][event]["branches"]) == {"main", "feat/edge-cpp-engine"}
+    assert {"main", "feat/edge-cpp-engine", "feat/hardcore-grounding", "feat/agent-eval-harness"} <= set(
+        workflow["on"]["push"]["branches"]
+    )
+    assert "pull_request" in workflow["on"]
     jobs = workflow["jobs"]
-    upstream = {"python-eval-tests", "cpp-host-build-and-gtest"}
+    upstream = {"backend-pytest", "frontend-build-and-test", "edge-cpp-and-eval"}
     assert set(jobs) == upstream | {"quality-gate"}
     assert set(jobs["quality-gate"]["needs"]) == upstream
     assert all(job["runs-on"] == "ubuntu-latest" for job in jobs.values())
     commands = {name: "\n".join(step.get("run", "") for step in job["steps"])
                 for name, job in jobs.items()}
-    assert "pytest -q edge/python_eval/tests edge/scripts/tests" in commands["python-eval-tests"]
-    assert "ctest" in commands["cpp-host-build-and-gtest"]
+    assert "pytest -q" in commands["edge-cpp-and-eval"]
+    assert "ctest" in commands["edge-cpp-and-eval"]
     assert "--self-check-synthetic --output-md gate_report.md" in commands["quality-gate"]
     assert "GITHUB_STEP_SUMMARY" in commands["quality-gate"]
 

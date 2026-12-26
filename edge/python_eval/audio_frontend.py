@@ -9,17 +9,20 @@ from .noise_mixer import RATE, mix_at_snr
 
 HOP = 160
 FFT = 512
+DELAY = 5
 MODES = ("none", "agc", "agc_dereverb")
 
 
 @dataclass(frozen=True)
 class FrontendConfig:
     target_rms: float = .1
-    max_gain: float = 12
+    max_gain: float = 4
+    highpass_hz: float = 250
     attack: float = np.exp(-.01 / .02)
     release: float = np.exp(-.01 / .2)
-    decay: float = .9
-    floor: float = .2
+    decay: float = .88
+    beta: float = .03
+    floor: float = .35
 
     def float32(self):
         return FrontendConfig(**{key: np.float32(value) for key, value in asdict(self).items()})
@@ -28,9 +31,12 @@ class FrontendConfig:
 WINDOW = np.hanning(FFT + 1)[:-1].astype(np.float32)
 # Each output block has the same overlap pattern, including at stream startup.
 NORM = np.pad(WINDOW ** 2, (0, 4 * HOP - FFT)).reshape(4, HOP).sum(axis=0)
-k = np.tan(np.pi * 1500 / RATE)
-b0 = 1 / (1 + np.sqrt(2) * k + k * k)
-B0, A1, A2 = np.float32([b0, 2 * (k * k - 1) * b0, (1 - np.sqrt(2) * k + k * k) * b0])
+
+
+def _biquad(hz):
+    k = np.tan(np.pi * float(hz) / RATE)
+    b0 = 1 / (1 + np.sqrt(2) * k + k * k)
+    return np.float32([b0, 2 * (k * k - 1) * b0, (1 - np.sqrt(2) * k + k * k) * b0])
 
 
 def synthesize_rir(rt60_sec: float, sample_rate: int = 16000,
@@ -69,23 +75,27 @@ def apply_frontend(waveform, mode, config=None):
 
     cfg = config if isinstance(config, FrontendConfig) else FrontendConfig(**(config or {}))
     if not (0 < cfg.target_rms <= 1 and 0 < cfg.max_gain < np.inf and
+            0 < cfg.highpass_hz < RATE / 2 and 0 <= cfg.beta < np.inf and
             0 <= cfg.attack < 1 and 0 <= cfg.release < 1 and 0 <= cfg.decay < 1 and 0 <= cfg.floor <= 1):
         raise ValueError("Invalid gain or spectral parameters")
     cfg = cfg.float32()
+    b0, a1, a2 = _biquad(cfg.highpass_hz)
     pcm = np.pad(x, (0, -len(x) % HOP))
     z1 = z2 = np.float32(0)
     for i, sample in enumerate(pcm):
-        u = B0 * sample
+        u = b0 * sample
         y = u + z1
-        z1 = z2 - 2 * u - A1 * y
-        z2 = u - A2 * y
+        z1 = z2 - 2 * u - a1 * y
+        z2 = u - a2 * y
         pcm[i] = y
 
     gain = np.float32(1)
     history = np.zeros(FFT, np.float32)
     ola = np.zeros(FFT, np.float32)
     tail = np.zeros(FFT // 2 + 1, np.float32)
-    for hop in pcm.reshape(-1, HOP):
+    delay_ring = np.zeros((DELAY, len(tail)), np.float32)
+    weight = (1 - cfg.decay) * cfg.decay ** DELAY
+    for index, hop in enumerate(pcm.reshape(-1, HOP)):
         rms = np.sqrt(np.mean(hop * hop))
         desired = min(cfg.max_gain, cfg.target_rms / max(rms, np.float32(1e-8)))
         alpha = cfg.attack if desired < gain else cfg.release
@@ -96,8 +106,10 @@ def apply_frontend(waveform, mode, config=None):
             history[-HOP:] = hop
             spectrum = np.fft.rfft(history * WINDOW).astype(np.complex64)
             power = spectrum.real ** 2 + spectrum.imag ** 2
-            mask = np.maximum(cfg.floor, 1 - tail / (power + np.float32(1e-8)))
-            tail += (1 - cfg.decay) * (power - tail)
+            delayed = delay_ring[index % DELAY]
+            tail = cfg.decay * tail + weight * delayed
+            delayed[:] = power
+            mask = np.maximum(cfg.floor, 1 - cfg.beta * tail / (power + np.float32(1e-8)))
             ola += np.fft.irfft(spectrum * mask).astype(np.float32) * WINDOW
             np.clip(ola[:HOP] / NORM, -1, 1, out=hop)
             ola[:-HOP] = ola[HOP:]
@@ -128,7 +140,7 @@ def export_frontend_golden(output_dir: Path, seed: int = 42):
     for mode in MODES[1:]:
         apply_frontend(mixed, mode).astype("<f4").tofile(output_dir / f"out_{mode}.bin")
     params = dict(seed=seed, rt60_sec=.8, direct_to_reverb_db=0, snr_db=5, samples=len(pcm),
-                  dtype="<f4", sample_rate=RATE, hop=HOP, highpass_hz=1500,
-                  biquad=[B0, A1, A2], **asdict(FrontendConfig().float32()),
+                  dtype="<f4", sample_rate=RATE, hop=HOP, delay_frames=DELAY,
+                  biquad=list(_biquad(FrontendConfig().highpass_hz)), **asdict(FrontendConfig().float32()),
                   fft_size=FFT, window="periodic_hann", eps=1e-8, dereverb_delay_samples=FFT - HOP)
     (output_dir / "frontend_golden.json").write_text(json.dumps(params, indent=2, default=float), "utf8")

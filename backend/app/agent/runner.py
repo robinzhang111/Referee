@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import re
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -40,6 +41,9 @@ _TOOLS = {
     "search_fiba_rules": search_fiba_rules,
 }
 
+# A model can echo a frame back in tool arguments or its final explanation.
+_JPEG_DATA = re.compile(r"(?:data:image/jpeg;base64,|/9j/)[A-Za-z0-9+/]+=*")
+
 
 def _schema(name, description, **fields):
     properties = {k: {"type": v} for k, v in fields.items()}
@@ -51,9 +55,9 @@ def _schema(name, description, **fields):
 
 _SCHEMAS = [
     _schema("get_whistle_acoustic_meta", "查询本片段哨声", event_id=["string", "null"]),
-    _schema("sample_frames", "生成离线采样元数据", media_id="string", start_sec="number",
+    _schema("sample_frames", "按时间采样视频概览帧和运动分数", media_id="string", start_sec="number",
             end_sec="number", fps="number"),
-    _schema("zoom_contact_region", "归一化坐标模拟裁剪", media_id="string", time_sec="number", bbox="array"),
+    _schema("zoom_contact_region", "按归一化坐标裁剪接触区特写", media_id="string", time_sec="number", bbox="array"),
     _schema("search_fiba_rules", "检索相关篮球规则", query="string", top_k="integer"),
 ]
 
@@ -134,7 +138,8 @@ def _vlm(data, strategy, invoke, send):
         raise ValueError("invalid endpoint")
     if not parts.path.endswith("/chat/completions"):
         url = parts._replace(path=parts.path + "/chat/completions").geturl()
-    prompt = ("使用工具辅助篮球复盘，模拟帧不能作为实拍证据。仅引用本轮检索条款。"
+    prompt = ("结合工具返回的实拍视频帧与本轮检索的 FIBA 条款确定片段起止点并解释判罚依据。"
+              "模拟帧不能作为实拍证据。仅引用本轮检索条款。"
               "最终输出 JSON，字段 suggested_start_sec, suggested_end_sec, predicted_call, "
               "confidence, cited_rule_ids, reasoning_zh。predicted_call 取值 " + ",".join(CALL_CATEGORY_LABELS))
     context = {k: data.get(k) for k in ("media_id", "event_id", "start_sec", "end_sec", "whistle_time_sec", "query_hint")}
@@ -155,11 +160,14 @@ def _vlm(data, strategy, invoke, send):
         if len(calls) > remaining:
             raise ValueError("tool budget exceeded")
         messages.append(message)
+        images = []
+        names = []
         for call in calls:
             function = call["function"]
             name = function["name"]
             args = json.loads(function["arguments"])
-            if name not in _TOOLS or not isinstance(args, dict) or key in function["arguments"]:
+            if (name not in _TOOLS or not isinstance(args, dict) or key in function["arguments"]
+                    or _JPEG_DATA.search(json.dumps(args, ensure_ascii=False))):
                 raise ValueError("invalid tool call")
             if args.get("event_id", context["event_id"]) != context["event_id"]:
                 raise ValueError("unrelated event")
@@ -167,17 +175,25 @@ def _vlm(data, strategy, invoke, send):
                 raise ValueError("unrelated media")
             if name == "search_fiba_rules" and type(args.get("top_k", 3)) is int:
                 args["top_k"] = min(args.get("top_k", 3), strategy["rag_top_k"])
-            result = invoke(name, args)
+            result = invoke(name, args, images)
+            if result["data"].get("image_count"):
+                names.append(name)
             remaining -= 1
             for hit in result["data"].get("rules", []):
                 retrieved[hit["rule_id"]] = hit
             messages.append(dict(role="tool", tool_call_id=call["id"],
                                  content=json.dumps(result, ensure_ascii=False, allow_nan=False)))
+        if images:
+            content = [dict(type="text", text=f"工具 {', '.join(names)} 返回的实拍视频帧（共 {len(images)} 张）：")]
+            content.extend(dict(type="image_url", image_url=dict(url=url, detail="low")) for url in images[:8])
+            messages.append(dict(role="user", content=content))
     category = answer["predicted_call"]
     start = answer.get("suggested_start_sec", data["start_sec"])
     end = answer.get("suggested_end_sec", data["end_sec"])
     confidence = answer["confidence"]
     reason = answer["reasoning_zh"]
+    if isinstance(reason, str):
+        reason = _JPEG_DATA.sub("[实拍帧已省略]", reason)
     ids = answer.get("cited_rule_ids")
     if ids is None:
         ids = [r["rule_id"] if isinstance(r, dict) else r for r in answer.get("cited_rules", [])]
@@ -212,7 +228,7 @@ class AgentRunner:
         started = time.monotonic()
         grounded = strategy["prompt_version"] == "v2_rule_grounded"
 
-        def invoke(name, args):
+        def invoke(name, args, images=None):
             before = time.monotonic()
             if name == "get_whistle_acoustic_meta":
                 extra = dict(db=db, fallback_whistle_sec=data["whistle_time_sec"])
@@ -221,11 +237,19 @@ class AgentRunner:
             else:
                 extra = dict(db=db, settings=self.settings)
             result = _TOOLS[name](**args, **extra)
+            urls = result["data"].pop("image_data_urls", [])
+            tokens = 0
+            if urls and result["data"].get("source") == "ffmpeg":
+                result["data"]["image_count"] = len(urls)
+                result["summary"] += f"，{len(urls)} 张 JPEG，共 {result['data']['jpeg_bytes']} 字节"
+                tokens = len(urls) * (85 if name == "sample_frames" else 170)
+                if images is not None:
+                    images.extend(urls)
             frames = len(result["data"].get("frames", []))
             rules = len(result["data"].get("rules", []))
             latency = 4 + frames + rules * 2 if mode == "mock" else round((time.monotonic() - before) * 1000)
             _step(steps, name, args, result["summary"], latency,
-                  80 + frames * 6 + rules * 45, result["error_code"])
+                  80 + frames * 6 + rules * 45 + tokens, result["error_code"])
             return result
 
         if mode == "mock":

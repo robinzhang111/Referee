@@ -39,6 +39,34 @@ def test_frontend(mode):
     assert not af.apply_frontend(np.zeros(333), mode).any()
 
 
+def test_late_power_starts_after_five_hops():
+    x = np.random.default_rng(12).normal(0, .02, 12 * af.HOP)
+    reference = af.apply_frontend(x, "agc_dereverb", {"beta": 0})
+    enhanced = af.apply_frontend(x, "agc_dereverb")
+    np.testing.assert_array_equal(enhanced[:800], reference[:800])
+    assert np.max(np.abs(enhanced[800:960] - reference[800:960])) > 1e-6
+
+
+def test_discovery_deduplicates_exports_and_excludes_quiet_windows_with_peaks(tmp_path, monkeypatch):
+    game = tmp_path / "game"
+    game.mkdir()
+    for name in ("original.mp4", "overlap.mp4"):
+        (game / name).touch()
+    pcm = np.random.default_rng(2).normal(0, .01, 8 * af.RATE).astype(np.float32)
+    pcm[2 * af.RATE:2 * af.RATE + 4000] += .3 * np.sin(2 * np.pi * 3500 * np.arange(4000) / af.RATE)
+    times = np.arange(200) * .04
+    probs = np.zeros_like(times)
+    probs[50:55] = .9
+    monkeypatch.setattr(cli, "read_audio", lambda path: pcm)
+    monkeypatch.setattr(cli, "infer_audio", lambda model, samples: (times, probs, 0))
+    tracks, noises, anchors = cli.discover_matches(tmp_path, None)
+    assert len(anchors) == len(tracks) == 1
+    anchor, = anchors
+    assert anchor["time_sec"] == 2 and anchor["frequency_hz"] == 3500
+    assert anchor["noise_start_sec"] == 4
+    np.testing.assert_array_equal(noises[anchor["track"]], pcm[4 * af.RATE:])
+
+
 def test_config():
     x = np.random.default_rng(7).normal(0, .02, 16000)
     quiet = af.apply_frontend(x, "agc", {"max_gain": 1})
@@ -53,6 +81,7 @@ def test_golden(tmp_path):
     pcm = np.fromfile(tmp_path / "input_pcm.bin", "<f4")
     assert params["samples"] == len(pcm) == 160000
     assert params["hop"] == 160 and params["fft_size"] == 512
+    assert params["delay_frames"] == 5
     for mode in af.MODES[1:]:
         ref = np.fromfile(tmp_path / f"out_{mode}.bin", "<f4")
         np.testing.assert_array_equal(ref, af.apply_frontend(pcm, mode))
