@@ -170,3 +170,248 @@ export interface WhistleDatasetPreview {
   skipped_missing_media_count: number; items: WhistleDatasetItem[]
 }
 export const sourceLabels: Record<StartSource, string> = { ai_possession: 'AI 起点', fallback: '兜底窗口', manual: '人工调整' }
+
+/* ---------- Multimodal Agent & Eval Harness (feat/agent-eval-harness) ---------- */
+export type AgentBackendMode = 'mock' | 'vlm'
+export type AgentRunStatus = 'completed' | 'fallback' | 'failed'
+export type StepStatus = 'ok' | 'error'
+export type ToolName = 'sample_frames' | 'zoom_contact_region' | 'get_whistle_acoustic_meta' | 'search_fiba_rules'
+export type CallCategory =
+  | 'personal_foul'
+  | 'blocking_foul'
+  | 'charging_foul'
+  | 'unsportsmanlike_foul'
+  | 'traveling'
+  | 'goaltending'
+  | 'illegal_screen'
+  | 'out_of_bounds'
+  | 'no_call'
+  | 'other'
+export type BadcaseFailureMode =
+  | 'boundary_drift_start'
+  | 'boundary_drift_end'
+  | 'tool_timeout_or_error'
+  | 'rule_hallucination'
+  | 'low_confidence_fallback'
+  | 'call_misclassification'
+export type PromotionDecision = 'PROMOTED' | 'REJECTED' | 'BASELINE_ONLY'
+
+export interface AgentStrategyConfig {
+  strategy_id: string
+  prompt_version: string
+  sample_fps: number
+  max_tool_steps: number
+  rag_top_k: number
+}
+
+export interface FibaRuleHit {
+  rule_id: string
+  article_no: string
+  title: string
+  category: string
+  score: number
+  snippet: string
+}
+
+export interface AgentTraceStep {
+  step_index: number
+  tool_name: ToolName | string
+  args_summary: string
+  result_summary: string
+  latency_ms: number
+  estimated_tokens: number
+  retries: number
+  status: StepStatus
+  error_code: string | null
+}
+
+export interface AgentAnalyzeRequest {
+  clip_id?: string | null
+  media_id?: string | null
+  event_id?: string | null
+  start_sec?: number | null
+  end_sec?: number | null
+  whistle_time_sec?: number | null
+  query_hint?: string
+  backend_mode?: AgentBackendMode
+  strategy?: Partial<AgentStrategyConfig>
+}
+
+export interface AgentAnalyzeResponse {
+  trace_id: string
+  clip_id: string | null
+  media_id: string | null
+  event_id: string | null
+  backend_mode: AgentBackendMode
+  strategy_id: string
+  status: AgentRunStatus
+  suggested_start_sec: number
+  suggested_end_sec: number
+  predicted_call: CallCategory | string
+  predicted_call_label: string
+  confidence: number
+  cited_rules: FibaRuleHit[]
+  reasoning_zh: string
+  total_latency_ms: number
+  estimated_tokens: number
+  steps: AgentTraceStep[]
+  created_at: string
+}
+
+export interface AgentTraceSummary {
+  trace_id: string
+  clip_id: string | null
+  media_id: string | null
+  backend_mode: AgentBackendMode
+  strategy_id: string
+  status: AgentRunStatus
+  predicted_call: string
+  predicted_call_label: string
+  confidence: number
+  step_count: number
+  cited_rule_ids: string[]
+  total_latency_ms: number
+  estimated_tokens: number
+  created_at: string
+}
+
+export interface AgentTraceListResponse {
+  items: AgentTraceSummary[]
+  total: number
+}
+
+export interface EvalMetrics {
+  mae_start_sec: number
+  mae_end_sec: number
+  mean_iou: number
+  call_f1: number
+  rule_grounding_rate: number
+  avg_latency_ms: number
+  avg_tokens: number
+}
+
+export interface EvalRegressionItem {
+  sample_id: string
+  is_critical: boolean
+  metric: string
+  baseline_value: number
+  candidate_value: number
+  delta: number
+  reason: string
+}
+
+export interface PromotionReport {
+  decision: PromotionDecision
+  reason: string
+  net_improved: boolean
+  critical_regression_count: number
+  regressions: EvalRegressionItem[]
+}
+
+export interface FailureModeStat {
+  mode: BadcaseFailureMode | string
+  label: string
+  count: number
+  ratio: number
+  sample_ids: string[]
+}
+
+export interface BadcaseSummary {
+  total_badcases: number
+  badcase_rate: number
+  failure_modes: FailureModeStat[]
+}
+
+export interface BadcaseItem {
+  sample_id: string
+  clip_id: string | null
+  trace_id: string
+  strategy_id: string
+  failure_modes: string[]
+  primary_mode: string
+  gt_start_sec: number
+  pred_start_sec: number
+  gt_end_sec: number
+  pred_end_sec: number
+  iou: number
+  gt_call: string
+  pred_call: string
+  confidence: number
+  summary: string
+}
+
+export interface PromotionGateConfig {
+  min_iou_delta?: number
+  min_call_f1_delta?: number
+  min_rule_grounding_delta?: number
+  max_critical_regressions?: number
+}
+
+export interface EvalHarnessRunRequest {
+  run_name?: string
+  dataset_source?: 'db' | 'builtin' | 'custom' | 'builtin_or_db'
+  backend_mode?: AgentBackendMode
+  baseline_strategy: AgentStrategyConfig
+  candidate_strategy?: AgentStrategyConfig | null
+  gate_config?: PromotionGateConfig
+}
+
+export interface EvalHarnessRunSummary {
+  run_id: string
+  run_name: string
+  dataset_source: string
+  sample_count: number
+  baseline_strategy_id: string
+  candidate_strategy_id: string | null
+  decision: PromotionDecision
+  baseline_mean_iou: number
+  candidate_mean_iou: number | null
+  baseline_call_f1: number
+  candidate_call_f1: number | null
+  total_badcases: number
+  created_at: string
+}
+
+export interface EvalHarnessRunDetail {
+  run_id: string
+  run_name: string
+  dataset_source: string
+  sample_count: number
+  backend_mode: AgentBackendMode
+  baseline_strategy: AgentStrategyConfig
+  candidate_strategy: AgentStrategyConfig | null
+  baseline_metrics: EvalMetrics
+  candidate_metrics: EvalMetrics | null
+  metric_deltas: EvalMetrics | null
+  promotion: PromotionReport
+  badcase_summary: BadcaseSummary
+  badcases: BadcaseItem[]
+  created_at: string
+}
+
+export interface EvalHarnessRunListResponse {
+  items: EvalHarnessRunSummary[]
+  total: number
+}
+
+export const failureModeLabels: Record<string, string> = {
+  boundary_drift_start: '起点边界漂移',
+  boundary_drift_end: '终点边界漂移',
+  tool_timeout_or_error: '工具超时或报错',
+  rule_hallucination: '规则幻觉/未命中',
+  low_confidence_fallback: '低置信度兜底',
+  call_misclassification: '判罚类别误判',
+}
+
+export const promotionDecisionLabels: Record<PromotionDecision, string> = {
+  PROMOTED: '已晋级 PROMOTED',
+  REJECTED: '已拦截 REJECTED',
+  BASELINE_ONLY: '仅基线 BASELINE_ONLY',
+}
+
+export const toolNameLabels: Record<string, string> = {
+  get_whistle_acoustic_meta: '声学哨声元数据',
+  sample_frames: '关键帧粗采样',
+  zoom_contact_region: '接触区局部放大',
+  search_fiba_rules: 'FIBA 规则 RAG',
+}

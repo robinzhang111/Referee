@@ -10,6 +10,7 @@ import ReviewLibraryPage from './pages/ReviewLibraryPage'
 import RefereesPage from './pages/RefereesPage'
 import MaintenancePage from './pages/MaintenancePage'
 import StatsPage from './pages/StatsPage'
+import AgentEvalPage from './pages/AgentEvalPage'
 
 function TaggedReviewLibrary({ tagId }: { tagId: string }) {
   const catalog = useResource(() => api.tags())
@@ -34,5 +35,5 @@ function ReviewLibraryRoute() {
 }
 
 export default function App() {
-  return <Layout><Routes><Route path="/" element={<Navigate to="/matches" replace />} /><Route path="/matches" element={<MatchesPage />} /><Route path="/matches/:matchId" element={<MatchDetailPage />} /><Route path="/workbench" element={<WorkbenchPage />} /><Route path="/reviews" element={<ReviewLibraryRoute />} /><Route path="/referees" element={<RefereesPage />} /><Route path="/stats" element={<StatsPage />} /><Route path="/maintenance" element={<MaintenancePage />} /><Route path="*" element={<div className="empty">页面不存在，请通过顶部导航继续。</div>} /></Routes></Layout>
+  return <Layout><Routes><Route path="/" element={<Navigate to="/matches" replace />} /><Route path="/matches" element={<MatchesPage />} /><Route path="/matches/:matchId" element={<MatchDetailPage />} /><Route path="/workbench" element={<WorkbenchPage />} /><Route path="/reviews" element={<ReviewLibraryRoute />} /><Route path="/referees" element={<RefereesPage />} /><Route path="/stats" element={<StatsPage />} /><Route path="/agent-eval" element={<AgentEvalPage />} /><Route path="/maintenance" element={<MaintenancePage />} /><Route path="*" element={<div className="empty">页面不存在，请通过顶部导航继续。</div>} /></Routes></Layout>
 }

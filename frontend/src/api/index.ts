@@ -103,6 +103,14 @@ export const api = {
   refereeStats: (id: string, filters: T.StatsDateRange = {}) => request<T.RefereeStatsOut>(
     `/stats/referees/${encodeURIComponent(id)}${queryString(filters)}`,
   ),
+  analyzeClipWithAgent: (data: T.AgentAnalyzeRequest) => request<T.AgentAnalyzeResponse>('/agent/analyze-clip', json('POST', data)),
+  agentTraces: (filters: { limit?: number; offset?: number; clip_id?: string; strategy_id?: string; status?: string } = {}) =>
+    request<T.AgentTraceListResponse>(`/agent/traces${queryString(filters)}`),
+  agentTrace: (traceId: string) => request<T.AgentAnalyzeResponse>(`/agent/traces/${encodeURIComponent(traceId)}`),
+  runEvalHarness: (data: T.EvalHarnessRunRequest) => request<T.EvalHarnessRunDetail>('/eval-harness/run', json('POST', data)),
+  evalHarnessRuns: (filters: { limit?: number; offset?: number } = {}) =>
+    request<T.EvalHarnessRunListResponse>(`/eval-harness/runs${queryString(filters)}`),
+  evalHarnessRun: (runId: string) => request<T.EvalHarnessRunDetail>(`/eval-harness/runs/${encodeURIComponent(runId)}`),
 }
 
 export function subscribeRun(id: string, onMessage: (progress: T.RunProgress) => void, onError: (message: string) => void): () => void {
