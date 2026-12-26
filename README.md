@@ -1,58 +1,121 @@
-# Referee Review V2
+# 临场 · Referee Review V2
 
-单进程 FastAPI + SQLAlchemy 2.x + Alembic + SQLite 后端。WO-001 提供统一核心数据库、比赛/裁判员/标签 API 和数据库备份恢复工具。
+[![CI Quality Gate](https://github.com/robinzhang111/Referee/actions/workflows/ci-quality-gate.yml/badge.svg)](https://github.com/robinzhang111/Referee/actions/workflows/ci-quality-gate.yml)
 
-## 后端环境（PowerShell）
+**面向真实篮球裁判复盘与端侧实时声学感知的开源全栈工程平台**：融合 **离线哨声驱动自动截片工作台**、**多模态判罚复盘 Agent 与 Harness 自进化评测闭环**，以及 **RK3588 C++17 无锁流式推理与多模态回溯引擎**。
 
-从项目根目录执行。必须使用 Python >= 3.11；不要使用 PATH 中的 `python`。
+> 已在真实 WCBA / 校园篮球比赛录像中落地试用，并支持一键打包为 Windows 零依赖便携绿色版分发给一线裁判员离线使用。
+
+---
+
+## 核心架构总览
+
+```mermaid
+flowchart TB
+    subgraph Studio["1. 桌面 / Web 复盘工作台 (FastAPI + SQLite + React 19 + FFmpeg)"]
+        Media["零拷贝本机大视频直连 / 上传\n(Alembic 0006, 外部原片零误删)"] --> Whistle["混合哨声引擎 hybrid_whistle\n(Goertzel 物理窄带 + 微调 frame_mn10 ONNX\n帧级缓存 39ms 瞬切灵敏度)"]
+        Whistle --> Clip["自动双向定界截片 & 复盘库\n(Canvas 关键帧画圈标注 / 快捷 ±2s 重切\nHTML/PDF 赛后简报 / ZIP 教学包)"]
+        Clip --> Flywheel["一键导出 3090 微调数据包\n(正样本 + 忽略误报 Hard Negatives)"]
+    end
+
+    subgraph AgentPlatform["2. 多模态判罚 Agent 与 Harness 自进化平台 (/agent-eval)"]
+        Clip --> Agent["多模态 Video Agent\n(4 原子工具 + FIBA 规则 RAG)"]
+        Agent --> Trace["全链路 JSONL Trace 可观测\n(工具耗时 / Token / 规则引用)"]
+        Trace --> Harness["离线评测 Harness & Badcase 自动聚类归因\n→ 策略 A/B 回归防退化准入门禁 (PROMOTED / REJECTED)"]
+    end
+
+    subgraph EdgeCpp["3. 声学前端消融与 RK3588 C++17 端侧实时引擎 (edge/)"]
+        Eval["Phase 1: RIR 混响 + 多 SNR (-5~10 dB)\nAGC/去混响消融 + Recall-FA/h + INT8 量化 + Golden"] --> Cpp["Phase 2-4: Modern C++17 流式引擎\n(SPSC 无锁队列 / 零堆分配 DSP+Mel <1e-4 对齐\nONNX CPU & RKNN NPU / 亚秒级滑窗)"]
+        Cpp --> Trigger["Phase 3: Audio Trigger + GOP 压缩环形缓存\n(CLOCK_MONOTONIC 同步 / libavformat 零重编码 MP4)"]
+    end
+```
+
+---
+
+## 核心工程亮点与实测指标
+
+| 维度 | 核心能力与工程实现 | 实测验证数据 |
+|---|---|---|
+| **真实篮球哨声微调与提速** | 物理窄带（Goertzel 纯音度/自适应底噪）+ 篮球域微调 `frame_mn10.onnx` 融合检测；双路帧级特征 NPZ 原子缓存 | 5 场真实比赛严格 `±0.25s` **F1 = 0.875**（4 场 100%）；74.3s WCBA 视频 3 档灵敏度切换由 `3,460 ms` 降至 **38.8–41.8 ms**（提速 ~85×） |
+| **多模态 Agent + Harness 自进化** | FIBA 规则本地混合检索 RAG + 4 原子工具（`sample_frames` / `zoom_contact_region` / `get_whistle_acoustic_meta` / `search_fiba_rules`）+ JSONL Trace + Badcase 自动归因 + 策略 A/B 防退化准入 | 新增专项 **37 passed**，全量后端 **562 passed（167 subtests）**；端到端实测正向候选策略 `PROMOTED`，退化策略被精准拦截 `REJECTED`（`regressions=4`） |
+| **声学前端消融与 C++17 跨语言对齐** | 球馆 RIR 混响 + `-5/0/5/10 dB` 加噪合成；因果流式 `AGC` / `AGC + 去混响` C++17 零堆分配移植；SPSC 无锁队列 + ONNX/RKNN 双后端 + GOP 压缩环形缓存 | 160,000 样本逐帧比对 Python vs C++17 最大绝对误差 **`8.94e-08`**（Mel 对齐 `2.38e-07`，远低于 `< 1e-4` 门槛）；`nm -Cu` 审查零 `new/malloc`；**25/25 CTest** 全绿 |
+| **自动化质量门禁与绿色分发** | `edge/scripts/quality_gate.py`（Recall / FA/h / Golden 误差 / INT8 掉点四维拦截）+ `edge/Dockerfile` + GitHub Actions CI；Windows 零依赖便携绿色包构建器（支持 `--app-only` 增量更新） | `edge/python_eval` + `edge/scripts` **47/47 passed**；前端 **10/10 文件 64 passed**；独立 `uvicorn` E2E 冒烟 **13/13**；绿色便携 ZIP 约 **169 MB**（增量包 32 MB） |
+
+---
+
+## 仓库目录结构
+
+```text
+referee-review-v2/
+├── backend/                 # FastAPI + SQLAlchemy 2.x + Alembic + 检测器插件 + 多模态 Agent & Eval Harness
+├── frontend/                # React 19 + Vite + TypeScript 复盘工作台、Canvas 标注器与 /agent-eval Trace 看板
+├── edge/
+│   ├── python_eval/         # Phase 1 & 5: RIR/多SNR合成、AGC/去混响消融、Recall-FA/h、ONNX/RKNN 量化、Golden 生成
+│   ├── cpp/                 # Phase 2–4: CMake (HOST / RK3588) C++17 流式音频引擎、GOP 压缩回溯与 GoogleTest
+│   ├── scripts/             # quality_gate.py 准入拦截、24h 拷机、难例回流与 RK3588 部署脚本
+│   └── Dockerfile           # 端侧评测与 C++ 构建容器
+├── models/                  # 当前启用的篮球微调版 frame_mn10.onnx 与 ced_tiny.onnx 权重及 sidecar 元数据
+├── training/                # 实验室 RTX 3090 哨声微调与篮球视觉（YOLO/WASB）导出工具包
+├── scripts/                 # Windows 零依赖便携包构建器、活体自检、阈值调优与 E2E 冒烟
+├── tests/                   # 后端 API、数据库迁移、Agent/Harness 与便携包全量测试套件
+├── docs/                    # 架构总纲、API 契约、裁判试用指南及各特性分支 SPEC / 验收报告
+└── .github/workflows/       # GitHub Actions 自动化测试与模型质量拦截门禁 (ci-quality-gate.yml)
+```
+
+---
+
+## 快速上手
+
+### 1. 启动本地复盘工作台（Windows）
 
 ```powershell
-& 'C:\Users\ruxua\AppData\Local\Programs\Python\Python314\python.exe' -m venv backend\.venv
+# 1) 创建 Python 3.11+ 虚拟环境并安装依赖
+python -m venv backend\.venv
 Set-Location backend
 & '.\.venv\Scripts\python.exe' -m pip install -e '.[dev]'
-& '.\.venv\Scripts\python.exe' -m alembic upgrade head
-& '.\.venv\Scripts\python.exe' -m uvicorn app.main:app --host 127.0.0.1 --port 8011
+
+# 2) 构建前端静态资源
+Set-Location ..\frontend
+npm install
+npm run build
+
+# 3) 返回根目录一键启动（自动端口探测、单实例锁、Alembic 迁移并打开浏览器）
+Set-Location ..
+.\start.cmd
 ```
 
-本机验证解释器为 Python 3.14.3。应用 lifespan 会运行 Alembic 升级并幂等初始化 29 个内置标签；导入 `app.main` 本身不会创建数据库。接口文档为 `http://127.0.0.1:8011/docs`，健康检查为 `/api/health`。
+- 面向裁判员的免安装便携包使用说明见：[docs/USER_GUIDE_TRIAL.md](docs/USER_GUIDE_TRIAL.md)
+- 打包 Windows 零依赖绿色版或 32 MB 增量补丁见：[docs/PORTABLE_RELEASE.md](docs/PORTABLE_RELEASE.md)
 
-默认数据库为项目根目录的 `data/app.sqlite3`。配置支持环境变量 `DATA_DIR`、`DB_PATH`、`DEFAULT_PRE_ROLL_SEC`（默认 `12.0`）、`DEFAULT_POST_ROLL_SEC`（默认 `3.0`）。未指定 `DB_PATH` 时使用 `DATA_DIR/app.sqlite3`。显式相对路径相对于当前工作目录解析。
-
-## 迁移与测试
-
-在 `backend` 下执行全量测试，测试数据库和文件全部使用 pytest 临时目录：
+### 2. 运行自动化验证与端侧 C++ / 质量门禁
 
 ```powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'
-& '.\.venv\Scripts\python.exe' -m pytest -v
-& '.\.venv\Scripts\python.exe' -m pip check
+# 后端全量测试（562+ 用例）
+Set-Location backend
+& '.\.venv\Scripts\python.exe' -B -m pytest -q -p no:cacheprovider ..\tests tests
+
+# 前端类型检查与单测（64 用例）
+Set-Location ..\frontend
+npx tsc --noEmit && npm run test
+
+# 端侧评测与质量拦截门禁自检
+Set-Location ..
+& 'backend\.venv\Scripts\python.exe' -B -m pytest -q -p no:cacheprovider edge/python_eval/tests edge/scripts/tests
+& 'backend\.venv\Scripts\python.exe' -B edge/scripts/quality_gate.py --self-check-synthetic
 ```
 
-`test_alembic_empty_database_upgrade` 会在全新 `tmp_path` 上实际调用 `python -m alembic upgrade head`，核对 11 张业务表、`alembic_version`、WAL、外键生效，以及迁移与 ORM 元数据一致。另有迁移降级/重建测试。
-
-如需单独验证空库，从 `backend` 在独立 PowerShell 会话中执行：
-
-```powershell
-$taskCheckDir = Join-Path ([System.IO.Path]::GetTempPath()) ('referee-review-' + [guid]::NewGuid().ToString('N'))
-$env:DATA_DIR = $taskCheckDir
-$env:DB_PATH = Join-Path $taskCheckDir 'empty.sqlite3'
-& '.\.venv\Scripts\python.exe' -m alembic upgrade head
-& '.\.venv\Scripts\python.exe' -m alembic current
-& '.\.venv\Scripts\python.exe' -m alembic check
+```bash
+# Linux / Docker 一键构建并验证 C++17 HOST 引擎与全套质量门禁
+docker build -f edge/Dockerfile -t referee-edge-gate .
+docker run --rm referee-edge-gate
 ```
 
-## 本工单接口行为
+---
 
-接口字段以 `docs/API_CONTRACT.md` 第 1–4 节为准。比赛创建必须提供赛制、日期、主客队；裁判姓名会去除首尾空格后复用或创建。PATCH 的 `officials` 按岗位更新：未提供的岗位保留，空白姓名清除该岗位。将 `5v5` 改成 `3v3` 时，若已有 `U2`，必须同时传 `"officials": {"U2": ""}`，否则返回 `422`。PATCH 字段不能显式为 `null`。
+## 演进分支与文档索引
 
-`POST /api/system/backup` 接收 `{"target_dir":"D:/backups/new-directory"}`。目标必须不存在或为空目录；成功返回 `app.sqlite3` 路径、完整性/外键校验结果及文件 SHA-256。备份通过 SQLite Online Backup API 包含已提交的 WAL 数据。
-
-恢复工具仅恢复数据库，调用示例：
-
-```python
-from app.db.backup import restore_database
-
-restore_database("D:/backups/new-directory/app.sqlite3", "D:/restored/app.sqlite3")
-```
-
-恢复会先校验备份，拒绝覆盖已有目标数据库或其 WAL/SHM 文件。数据库备份不包含视频、音频或其他外部素材文件；切换恢复库前应先停止应用，再配置新的 `DB_PATH`。
+- **多特性分支分级分治协作规范**：[docs/FEATURE_BRANCH_GUIDE.md](docs/FEATURE_BRANCH_GUIDE.md)
+- **桌面工作台里程碑总表（M1–M11）**：[docs/ROADMAP.md](docs/ROADMAP.md)
+- **多模态判罚 Agent & Harness 自进化验收报告**：[ACCEPT_AGT.md](docs/features/agent-eval-harness/reports/ACCEPT_AGT.md)
+- **端侧 C++17 引擎与声学前端消融验收报告**：[ACCEPT_EDGE.md](docs/features/edge-cpp-engine/reports/ACCEPT_EDGE.md) · [ACCEPT_EDGE_PHASE5.md](docs/features/edge-cpp-engine/reports/ACCEPT_EDGE_PHASE5.md)
+- **独立特性分支（待板端硬件实测）**：`feat/rk3588-live-irs`（RK3588 场边实时 IRS 触控大屏原型）
