@@ -37,9 +37,9 @@ flowchart TB
 | 维度 | 核心能力与工程实现 | 实测验证数据 |
 |---|---|---|
 | **真实篮球哨声微调与提速** | 物理窄带（Goertzel 纯音度/自适应底噪）+ 篮球域微调 `frame_mn10.onnx` 融合检测；双路帧级特征 NPZ 原子缓存 | 5 场真实比赛严格 `±0.25s` **F1 = 0.875**（4 场 100%）；74.3s WCBA 视频 3 档灵敏度切换由 `3,460 ms` 降至 **38.8–41.8 ms**（提速 ~85×） |
-| **多模态 Agent + Harness 自进化** | FIBA 规则本地混合检索 RAG + 4 原子工具（`sample_frames` / `zoom_contact_region` / `get_whistle_acoustic_meta` / `search_fiba_rules`）+ JSONL Trace + Badcase 自动归因 + 策略 A/B 防退化准入 | 新增专项 **37 passed**，全量后端 **562 passed（167 subtests）**；端到端实测正向候选策略 `PROMOTED`，退化策略被精准拦截 `REJECTED`（`regressions=4`） |
-| **声学前端消融与 C++17 跨语言对齐** | 球馆 RIR 混响 + `-5/0/5/10 dB` 加噪合成；因果流式 `AGC` / `AGC + 去混响` C++17 零堆分配移植；SPSC 无锁队列 + ONNX/RKNN 双后端 + GOP 压缩环形缓存 | 160,000 样本逐帧比对 Python vs C++17 最大绝对误差 **`8.94e-08`**（Mel 对齐 `2.38e-07`，远低于 `< 1e-4` 门槛）；`nm -Cu` 审查零 `new/malloc`；**25/25 CTest** 全绿 |
-| **自动化质量门禁与绿色分发** | `edge/scripts/quality_gate.py`（Recall / FA/h / Golden 误差 / INT8 掉点四维拦截）+ `edge/Dockerfile` + GitHub Actions CI；Windows 零依赖便携绿色包构建器（支持 `--app-only` 增量更新） | `edge/python_eval` + `edge/scripts` **47/47 passed**；前端 **10/10 文件 64 passed**；独立 `uvicorn` E2E 冒烟 **13/13**；绿色便携 ZIP 约 **169 MB**（增量包 32 MB） |
+| **多模态 Agent + Harness 自进化** | FIBA 规则本地混合检索 RAG + 真实 FFmpeg 320px 概览抽帧/帧差运动打分 + `bbox` 高清接触区 JPEG Base64 裁剪注入 OpenAI Vision + JSONL 脱敏 Trace + Badcase 自动归因 + 策略 A/B 防退化准入 | Agent & Harness 专项 **42 passed**（全量后端 **567+ passed**）；正向策略 `PROMOTED`，退化策略精准拦截 `REJECTED`（`regressions=4`），Trace 严禁 Base64 膨胀 |
+| **声学前端消融与 C++17 跨语言对齐** | 球馆 RIR 混响（DRR `-6 dB`，RT60 `0.6–1.4s`）+ `-5/0/5 dB` 多 SNR 消融；250 Hz 高通 + 4× AGC 与 50 ms 保护延迟后期混响抑制；C++17 标准复数 `FFT512/IFFT512`（1 正 + 1 逆，零堆分配）+ SPSC 无锁队列 | 12 声真实比赛哨声 × 9 组远场强混响消融：**AGC 使 Recall 由 `54.6%` 提至 `64.8%`（+10.2%）、F1 由 `0.615` 提至 `0.704`、FA/h 降 16%**；160,000 样本 C++ 对齐误差 **`5.96e-08` / `1.19e-07`**（`< 1e-4`），长流处理提速 **3.8×**；**25/25 CTest** 全绿 |
+| **全栈自动化质量门禁与绿色分发** | GitHub Actions 四合一全栈 CI（后端 `pytest` + 前端 `tsc/Vitest` + Edge C++ `CTest` + `quality_gate.py` 拦截）+ 离线 GTest `edge/Dockerfile`；Windows 零依赖便携绿色包（含 32 MB `--app-only` 增量包） | `edge/python_eval` + `edge/scripts` **53/53 passed**；前端 **10/10 文件 64 passed**；独立 `uvicorn` E2E 冒烟 **13/13**；绿色便携 ZIP 约 **169 MB** |
 
 ---
 
@@ -117,5 +117,5 @@ docker run --rm referee-edge-gate
 - **多特性分支分级分治协作规范**：[docs/FEATURE_BRANCH_GUIDE.md](docs/FEATURE_BRANCH_GUIDE.md)
 - **桌面工作台里程碑总表（M1–M11）**：[docs/ROADMAP.md](docs/ROADMAP.md)
 - **多模态判罚 Agent & Harness 自进化验收报告**：[ACCEPT_AGT.md](docs/features/agent-eval-harness/reports/ACCEPT_AGT.md)
-- **端侧 C++17 引擎与声学前端消融验收报告**：[ACCEPT_EDGE.md](docs/features/edge-cpp-engine/reports/ACCEPT_EDGE.md) · [ACCEPT_EDGE_PHASE5.md](docs/features/edge-cpp-engine/reports/ACCEPT_EDGE_PHASE5.md)
+- **端侧 C++17 引擎与声学前端消融验收报告**：[ACCEPT_EDGE.md](docs/features/edge-cpp-engine/reports/ACCEPT_EDGE.md) · [ACCEPT_EDGE_PHASE5.md](docs/features/edge-cpp-engine/reports/ACCEPT_EDGE_PHASE5.md) · [ACCEPT_GRD.md](docs/features/hardcore-grounding/reports/ACCEPT_GRD.md)
 - **独立特性分支（待板端硬件实测）**：`feat/rk3588-live-irs`（RK3588 场边实时 IRS 触控大屏原型）
