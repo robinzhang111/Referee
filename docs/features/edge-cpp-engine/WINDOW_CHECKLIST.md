@@ -12,6 +12,8 @@
 | **`EDGE-03 \| Phase3音视频回溯与上板`** | Codex | 模拟/MPP 视频流、GOP 压缩环形缓存、`CLOCK_MONOTONIC` 同步、`libavformat` 零重编码 Remux、难例回流与拷机部署脚本（独占 `edge/cpp/include/edge/media/`、`edge/cpp/src/media/`、`edge/cpp/tests/test_media_*.cpp`、`edge/scripts/`，及向 `edge/cpp/CMakeLists.txt` 追加 Phase 3 目标） | `✅ 已验收（v3.0-multimodal-trigger Host，可归档）` |
 | **`EDGE-04 \| Phase4亚秒级滑窗与真流串联`** | Codex | 10s 静态模型亚秒级滑窗检测器、真实比赛 MP4 同步喂流器、统一守护 CLI `edge_realtime_cli` 与端到端延迟测试（独占 `edge/cpp/` 新增文件与 `CMakeLists.txt` 末尾追加） | `✅ 已验收（可归档）` |
 | **`EDGE-05 \| Phase4真实比赛基准与INT8重校准`** | Codex | 只读 SQLite 标注导出、真实比赛音轨 INT8 重校准、真实比赛 FP32 vs INT8 与多 SNR Recall-FA/h 基准报告（独占 `edge/python_eval/{export_sqlite_gt,real_match_benchmark}.py` 与对应测试） | `✅ 已验收（可归档）` |
+| **`EDGE-06 \| Phase5声学前端消融与C++对齐`** | Codex | RIR 混响合成、AGC/流式去混响消融评测与 C++17 零堆分配移植 `<1e-4` 对齐（独占 `edge/python_eval/{audio_frontend,rir_ablation}.py`、`edge/cpp/{include/edge/audio_frontend.hpp,src/dsp/audio_frontend.cpp,tests/test_audio_frontend_golden.cpp}`） | `✅ 已验收（可归档）` |
+| **`EDGE-07 \| Phase5容器化与CI质量门禁`** | Codex | `edge/Dockerfile`、`edge/scripts/quality_gate.py` 与 `.github/workflows/ci-quality-gate.yml` 评测准入拦截流水线（独占 `edge/Dockerfile`、`edge/scripts/quality_gate.py`、`.github/workflows/`） | `✅ 已验收（可归档）` |
 
 ## 特性工单进度（`docs/features/edge-cpp-engine/work-orders/`）
 
@@ -25,3 +27,5 @@
 | `EDGE-WO-006` | Phase 3 | `EDGE-03` | 异步 `libavformat` 无损 MP4/JSON 落盘、误报回流与拷机部署脚本 | `✅ 已验收` |
 | `EDGE-WO-007` | Phase 4 | `EDGE-04` | 亚秒级静态滑窗推理、真实 MP4 同步喂流与统一多模态守护 CLI | `✅ 已验收` |
 | `EDGE-WO-008` | Phase 4 | `EDGE-05` | 只读 SQLite 标注导出、真实比赛 INT8 重校准与 Recall-FA/h 基准报告 | `✅ 已验收` |
+| `EDGE-WO-009` | Phase 5 | `EDGE-06` | 声学前端增强消融闭环（RIR 混响 + AGC + 流式去混响 + C++ `<1e-4` 对齐） | `✅ 已验收` |
+| `EDGE-WO-010` | Phase 5 | `EDGE-07` | Docker 容器化与 GitHub Actions 自动化评测拦截门禁（Quality Gate） | `✅ 已验收` |

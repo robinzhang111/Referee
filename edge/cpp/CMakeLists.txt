@@ -201,3 +201,21 @@ if(BUILD_TESTING AND EDGE_ENABLE_ORT AND ORT_LIBRARY AND ORT_INCLUDE_DIR)
     set_tests_properties(Sliding.MatchReplay PROPERTIES PASS_REGULAR_EXPRESSION "onset_sec=21\\.[01]")
   endif()
 endif()
+
+# EDGE-WO-009
+target_sources(edge_audio_core PRIVATE src/dsp/audio_frontend.cpp)
+if(BUILD_TESTING)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(frontend_golden "${CMAKE_CURRENT_BINARY_DIR}/frontend_golden")
+  set(frontend_files "${frontend_golden}/frontend_golden.json" "${frontend_golden}/input_pcm.bin"
+      "${frontend_golden}/out_agc.bin" "${frontend_golden}/out_agc_dereverb.bin")
+  add_custom_command(
+    OUTPUT ${frontend_files}
+    COMMAND Python3::Interpreter -B -c
+      "from pathlib import Path; from edge.python_eval.audio_frontend import export_frontend_golden; export_frontend_golden(Path(r'${frontend_golden}'))"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
+    DEPENDS ../python_eval/audio_frontend.py ../python_eval/noise_mixer.py
+    VERBATIM)
+  target_sources(edge_tests PRIVATE tests/test_audio_frontend_golden.cpp ${frontend_files})
+  target_compile_definitions(edge_tests PRIVATE EDGE_FRONTEND_GOLDEN="${frontend_golden}")
+endif()
