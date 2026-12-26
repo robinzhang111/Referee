@@ -2,6 +2,7 @@ import { modelSlots } from '../types/api'
 import type * as T from '../types/api'
 import { ApiError } from './client'
 import { mockZip } from './mockZip'
+import { resetMockAgentEval, routeAgentEval } from './mockAgentEval'
 
 const now = () => new Date().toISOString()
 let sequence = 100
@@ -102,6 +103,7 @@ export function resetMockData() {
   runTimers.forEach(clearInterval)
   runTimers.clear(); runListeners.clear()
   data = seed(); sequence = 100
+  resetMockAgentEval()
 }
 export function mockClipURL(clip: T.ClipOut) {
   const media = data.media.find(item => item.id === clip.media_id)
@@ -229,6 +231,8 @@ function route(path: string, init: RequestInit): unknown {
   const url = new URL(path, 'http://mock.local'), parts = url.pathname.split('/').filter(Boolean), method = init.method ?? 'GET'
   const [resource, key, sub, extra] = parts
   const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
+  const agentEvalRes = routeAgentEval(parts, method, url.searchParams, body, data.clips)
+  if (agentEvalRes.handled) return agentEvalRes.result
   if (resource === 'reviews' && key === 'batch' && method === 'POST') {
     const input = body as T.BatchReviewInput
     const clipIds = [...new Set(input.clip_ids)]

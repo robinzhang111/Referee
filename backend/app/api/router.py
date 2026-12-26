@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api import analysis, clips, matches, media, referees, reviews, system, tags
 from app.api import reports
 from app.api import stats
+from app.api import agent_eval
 
 
 router = APIRouter(prefix="/api")
@@ -16,3 +17,4 @@ router.include_router(referees.router)
 router.include_router(tags.router)
 router.include_router(stats.router)
 router.include_router(reports.router)
+router.include_router(agent_eval.router)

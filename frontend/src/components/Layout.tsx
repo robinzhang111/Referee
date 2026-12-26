@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  Activity, Archive, ChartNoAxesColumn, Clapperboard, DatabaseBackup,
+  Activity, Archive, Bot, ChartNoAxesColumn, Clapperboard, DatabaseBackup,
   LibraryBig, Moon, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sun, Users,
 } from 'lucide-react'
 import { api, useMockMode } from '../api'
@@ -27,6 +27,7 @@ const WORKSPACE_LINKS = [
 const ADMIN_LINKS = [
   ['/referees', '裁判员管理', Users],
   ['/stats', '统计看板', ChartNoAxesColumn],
+  ['/agent-eval', 'Agent 评测台', Bot],
   ['/maintenance', '系统维护', Settings],
 ] as const
 

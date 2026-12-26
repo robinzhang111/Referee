@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Download, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Camera, Download, Sparkles, Trash2 } from 'lucide-react'
 import { api, clipDownloadURL, clipURL, isMockMode } from '../api'
-import { callLabels, reviewLabels, type ClipKeyframeOut, type ClipOut, type ReviewInput, type ReviewOut, type TagGroup, type Referee, type ReviewRevision } from '../types/api'
+import { callLabels, reviewLabels, type AgentAnalyzeResponse, type ClipKeyframeOut, type ClipOut, type ReviewInput, type ReviewOut, type TagGroup, type Referee, type ReviewRevision } from '../types/api'
 import ProVideoPlayer from './ProVideoPlayer'
 import KeyframeAnnotator from './KeyframeAnnotator'
 import TagPicker from './TagPicker'
@@ -32,7 +33,8 @@ function ReviewEditor({ clip, initial, onSaved, onRecut, onPrevious, onNext, nav
     (BUILTIN_POSITIONS as readonly string[]).includes(initialRefName) ? initialRefName : (initial.review.whistle_referee_id ?? ''),
   )
   const [annotating, setAnnotating] = useState(false)
-  const action = useAction(), kfAction = useAction(), video = useRef<HTMLVideoElement>(null), formRef = useRef<HTMLFormElement>(null), saving = useRef(false)
+  const [agentResult, setAgentResult] = useState<AgentAnalyzeResponse | null>(null)
+  const action = useAction(), kfAction = useAction(), agentAction = useAction(), video = useRef<HTMLVideoElement>(null), formRef = useRef<HTMLFormElement>(null), saving = useRef(false)
   const media = useResource(() => api.media(clip.match_id), [clip.match_id])
   const mediaItem = media.data?.items.find(item => item.id === clip.media_id)
   const fps = mediaItem?.fps
@@ -136,6 +138,24 @@ function ReviewEditor({ clip, initial, onSaved, onRecut, onPrevious, onNext, nav
         {clip.filename && <p className="muted break-all text-xs">{clip.filename}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={busy || agentAction.busy}
+          onClick={() => void agentAction.run(async () => {
+            const res = await api.analyzeClipWithAgent({
+              clip_id: clip.id,
+              media_id: clip.media_id,
+              event_id: clip.whistle_event_id,
+              start_sec: clip.start_sec,
+              end_sec: clip.end_sec,
+              query_hint: [clip.title, form.summary].filter(Boolean).join(' '),
+              backend_mode: 'mock',
+            })
+            setAgentResult(res)
+          })}
+        >
+          <Sparkles size={15} />{agentAction.busy ? 'Agent 研判中…' : '运行多模态 Agent 辅助研判'}
+        </button>
         {clip.status === 'ready' && <a className="button" href={clipDownloadURL(clip)} download={clip.filename || `${clip.title || clip.id}.mp4`}><Download size={15} />下载片段</a>}
         <button type="button" disabled={busy || clip.status !== 'ready'} onClick={() => { video.current?.pause(); setAnnotating(true) }}><Camera size={15} />定格标注当前帧</button>
       </div>
@@ -150,6 +170,38 @@ function ReviewEditor({ clip, initial, onSaved, onRecut, onPrevious, onNext, nav
     <Alert message={recut.error} />
     <Alert message={playError} />
     <Alert message={kfAction.error} />
+    <Alert message={agentAction.error} />
+    {agentResult && (
+      <section className="agent-drawer-card" aria-label="多模态 Agent 辅助研判结果">
+        <div className="agent-list-row">
+          <strong><Sparkles size={14} /> Agent 辅助研判：{agentResult.predicted_call_label}（{Math.round(agentResult.confidence * 100)}%）</strong>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const ruleText = agentResult.cited_rules.map(r => `${r.rule_id} ${r.title}`).join('；')
+                set('summary', `${agentResult.predicted_call_label}（Agent 置信度 ${Math.round(agentResult.confidence * 100)}%）`)
+                set('notes', [agentResult.reasoning_zh, ruleText ? `引用条款：${ruleText}` : ''].filter(Boolean).join('\n'))
+              }}
+            >
+              采纳建议到复盘
+            </button>
+            <Link className="button" to={`/agent-eval?trace_id=${encodeURIComponent(agentResult.trace_id)}`}>查看 Trace</Link>
+          </div>
+        </div>
+        <p className="muted text-xs">
+          建议区间：{timeLabel(agentResult.suggested_start_sec)} – {timeLabel(agentResult.suggested_end_sec)} · 耗时 {agentResult.total_latency_ms}ms · {agentResult.steps.length} 步工具调用
+        </p>
+        <p className="text-sm">{agentResult.reasoning_zh}</p>
+        {agentResult.cited_rules.length > 0 && (
+          <div className="agent-tag-row">
+            {agentResult.cited_rules.map(rule => (
+              <span key={rule.rule_id} className="badge">{rule.rule_id} · {rule.article_no} {rule.title}</span>
+            ))}
+          </div>
+        )}
+      </section>
+    )}
     {keyframes.length > 0 && <section className="keyframe-section" aria-label="关键帧标注">
       <h3>关键帧标注 <span className="count">{keyframes.length}</span></h3>
       <div className="keyframe-grid">
