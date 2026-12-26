@@ -1,0 +1,57 @@
+name: Edge quality gate
+"on":
+  push:
+    branches: [main, feat/edge-cpp-engine]
+  pull_request:
+    branches: [main, feat/edge-cpp-engine]
+
+permissions:
+  contents: read
+
+jobs:
+  python-eval-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare evaluation dependencies and soak test CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libgtest-dev
+          python -m pip install numpy pytest onnx onnxruntime pyyaml
+          cmake -S edge/cpp -B /tmp/host -DBUILD_TARGET=HOST -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/host --target edge_multimodal_cli --parallel 2
+      - name: Run evaluation and script tests
+        env:
+          EDGE_MULTIMODAL_CLI: /tmp/host/edge_multimodal_cli
+        run: python -B -m pytest -q edge/python_eval/tests edge/scripts/tests
+
+  cpp-host-build-and-gtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build HOST with CMake and generate Golden fixtures
+        run: docker build -f edge/Dockerfile -t edge-gate .
+      - name: Run GoogleTest
+        run: docker run --rm edge-gate ctest --test-dir /tmp/host --output-on-failure
+
+  quality-gate:
+    needs: [python-eval-tests, cpp-host-build-and-gtest]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy onnxruntime
+      - run: python -B edge/scripts/quality_gate.py --self-check-synthetic --output-md gate_report.md
+      - name: Publish gate decision
+        if: always()
+        run: |
+          if test -f gate_report.md; then
+            cat gate_report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "门禁未生成报告，请检查上游日志。" >> "$GITHUB_STEP_SUMMARY"
+          fi
